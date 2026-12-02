@@ -1,3 +1,5 @@
+using System.Net;
+using System.Runtime.InteropServices;
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using Microsoft.Extensions.Options;
@@ -9,9 +11,11 @@ namespace OrgillS2SVpnMonitor.Services;
 
 public sealed class EmailAlertService(
     IOptions<SmtpOptions> smtpOptions,
+    IOptions<AppInfoOptions> appInfoOptions,
     ILogger<EmailAlertService> logger)
 {
     private readonly SmtpOptions _smtp = smtpOptions.Value;
+    private readonly AppInfoOptions _appInfo = appInfoOptions.Value;
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(_smtp.Host);
 
@@ -23,8 +27,10 @@ public sealed class EmailAlertService(
         var downSince = tunnel.LastChangeUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss zzz") ?? "Unknown";
         var subject = $"[VPN DOWN] {tunnel.Name} ({tunnel.DeviceName})";
         var body = $"""
-            Site-to-Site VPN Tunnel Alert
+            {BuildProvenanceHeader()}
 
+            ALERT DETAILS — VPN TUNNEL DOWN
+            ----------------------------------------
             Tunnel Name:    {tunnel.Name}
             FTD Device:     {tunnel.DeviceName}
             Current State:  {tunnel.State}
@@ -45,8 +51,10 @@ public sealed class EmailAlertService(
         var changedAt = tunnel.LastChangeUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss zzz") ?? DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss zzz");
         var subject = $"[VPN RECOVERED] {tunnel.Name} ({tunnel.DeviceName})";
         var body = $"""
-            Site-to-Site VPN Tunnel Recovered
+            {BuildProvenanceHeader()}
 
+            ALERT DETAILS — VPN TUNNEL RECOVERED
+            ----------------------------------------
             Tunnel Name:    {tunnel.Name}
             FTD Device:     {tunnel.DeviceName}
             Current State:  {tunnel.State}
@@ -65,15 +73,21 @@ public sealed class EmailAlertService(
         IEnumerable<AlertContact> recipients,
         CancellationToken ct)
     {
+        var host = GetServerLabel();
         var subject = $"[Container Updated] Orgill S2S VPN Monitor -> {currentVersion}";
         var body = $"""
-            Orgill S2S VPN Monitor container has been updated and restarted.
+            {BuildProvenanceHeader()}
 
-            Previous Version: {previousVersion ?? "(initial deployment)"}
-            New Version:      {currentVersion}
-            Updated At:       {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz}
+            DEPLOYMENT DETAILS
+            ----------------------------------------
+            Completed:         {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz}
+            Host:              {host}
+            .NET Runtime:      {RuntimeInformation.FrameworkDescription}
+            Previous Version:  {previousVersion ?? "(initial deployment)"}
+            Current Version:   {currentVersion}
 
-            What Changed:
+            WHAT CHANGED
+            ----------------------------------------
             {(string.IsNullOrWhiteSpace(changeSummary) ? "See GitHub commits / Dependabot PR history for details." : changeSummary)}
             """;
 
@@ -83,9 +97,37 @@ public sealed class EmailAlertService(
     public async Task SendTestEmailAsync(string toEmail, CancellationToken ct)
     {
         var subject = "[Test] Orgill S2S VPN Monitor SMTP Verification";
-        var body = $"This is a test email from Orgill S2S VPN Monitor sent at {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz}.";
+        var body = $"""
+            {BuildProvenanceHeader()}
+
+            TEST MESSAGE
+            ----------------------------------------
+            This is a test email sent at {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz} to verify SMTP relay connectivity.
+            """;
         await SendEmailAsync([toEmail], subject, body, ct);
     }
+
+    private string BuildProvenanceHeader()
+    {
+        var host = GetServerLabel();
+        var dashboardLine = string.IsNullOrWhiteSpace(_appInfo.DashboardUrl)
+            ? $"Host: {host}"
+            : $"Dashboard: {_appInfo.DashboardUrl}";
+
+        return $"""
+            This message was generated automatically by Orgill S2S VPN Monitor running on server {host}.
+            This program was created by {_appInfo.CreatedBy}. Its purpose is to {_appInfo.Purpose}.
+
+            {dashboardLine}
+            Deployment directory: {_appInfo.DeployPath}
+            To disable or modify alerts, open the Dashboard -> Alert Contacts (or uncheck Alert on the tunnel), or stop the container in {_appInfo.DeployPath}.
+            """;
+    }
+
+    private string GetServerLabel() =>
+        !string.IsNullOrWhiteSpace(_appInfo.ServerHost)
+            ? _appInfo.ServerHost
+            : Dns.GetHostName();
 
     private async Task SendToRecipientsAsync(
         IEnumerable<AlertContact> recipients,

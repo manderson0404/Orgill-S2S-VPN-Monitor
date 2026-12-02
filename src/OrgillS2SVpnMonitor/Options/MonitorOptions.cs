@@ -24,3 +24,14 @@ public sealed class SmtpOptions
     public string FromAddress { get; set; } = "vpn-monitor@orgill.local";
     public string FromName { get; set; } = "Orgill S2S VPN Monitor";
 }
+
+public sealed class AppInfoOptions
+{
+    public const string SectionName = "AppInfo";
+
+    public string ServerHost { get; set; } = string.Empty;
+    public string DashboardUrl { get; set; } = string.Empty;
+    public string DeployPath { get; set; } = "/opt/orgill-s2s-vpn-monitor";
+    public string CreatedBy { get; set; } = "Michael Anderson in December 2026";
+    public string Purpose { get; set; } = "monitor Cisco FTD Site-to-Site VPN tunnels across FPWR8 and FPWR9 and alert on tunnel failures";
+}

@@ -12,6 +12,7 @@ builder.Services.AddRazorComponents()
 
 builder.Services.Configure<FmcOptions>(builder.Configuration.GetSection(FmcOptions.SectionName));
 builder.Services.Configure<SmtpOptions>(builder.Configuration.GetSection(SmtpOptions.SectionName));
+builder.Services.Configure<AppInfoOptions>(builder.Configuration.GetSection(AppInfoOptions.SectionName));
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? "Host=localhost;Port=5432;Database=vpnmonitor;Username=vpnmonitor;Password=changeme";

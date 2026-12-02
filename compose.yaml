@@ -40,6 +40,9 @@ services:
       Smtp__Password: "${SMTP_PASSWORD:-}"
       Smtp__FromAddress: "${SMTP_FROM_ADDRESS:-vpn-monitor@orgill.local}"
       Smtp__FromName: "${SMTP_FROM_NAME:-Orgill S2S VPN Monitor}"
+      AppInfo__ServerHost: "${APP_SERVER_HOST:-}"
+      AppInfo__DashboardUrl: "${APP_DASHBOARD_URL:-}"
+      AppInfo__DeployPath: "${APP_DEPLOY_PATH:-/opt/orgill-s2s-vpn-monitor}"
     labels:
       - "com.centurylinklabs.watchtower.enable=true"
 
