@@ -8,7 +8,7 @@ RUN dotnet restore src/OrgillS2SVpnMonitor/OrgillS2SVpnMonitor.csproj
 COPY src/ src/
 RUN dotnet publish src/OrgillS2SVpnMonitor/OrgillS2SVpnMonitor.csproj -c Release -o /app/publish /p:UseAppHost=false
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS final
 WORKDIR /app
 
 ARG BUILD_VERSION=1.0.0
