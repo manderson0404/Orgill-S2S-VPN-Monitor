@@ -1,0 +1,18 @@
+# Secrets & local environment files (NEVER commit .env)
+.env
+.env.*
+!.env.example
+
+# .NET build artifacts
+bin/
+obj/
+out/
+publish/
+
+# IDE / OS
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+.DS_Store

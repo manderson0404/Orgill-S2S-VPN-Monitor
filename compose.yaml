@@ -1,0 +1,54 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    image: ${APP_IMAGE:-orgill-s2s-vpn-monitor:latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    environment:
+      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}"
+      Fmc__BaseUrl: "${FMC_BASE_URL}"
+      Fmc__DomainUuid: "${FMC_DOMAIN_UUID:-}"
+      Fmc__Username: "${FMC_USERNAME}"
+      Fmc__Password: "${FMC_PASSWORD}"
+      Fmc__IgnoreSslErrors: "${FMC_IGNORE_SSL_ERRORS:-true}"
+      Fmc__PollIntervalSeconds: "${FMC_POLL_INTERVAL_SECONDS:-120}"
+      Smtp__Host: "${SMTP_HOST}"
+      Smtp__Port: "${SMTP_PORT:-25}"
+      Smtp__UseSsl: "${SMTP_USE_SSL:-false}"
+      Smtp__Username: "${SMTP_USERNAME:-}"
+      Smtp__Password: "${SMTP_PASSWORD:-}"
+      Smtp__FromAddress: "${SMTP_FROM_ADDRESS:-vpn-monitor@orgill.local}"
+      Smtp__FromName: "${SMTP_FROM_NAME:-Orgill S2S VPN Monitor}"
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+
+  watchtower:
+    image: containrrr/watchtower:latest
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    command: --interval 300 --label-enable --cleanup
+
+volumes:
+  pgdata:

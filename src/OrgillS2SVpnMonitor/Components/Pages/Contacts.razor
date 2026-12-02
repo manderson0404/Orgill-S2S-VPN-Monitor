@@ -1,0 +1,192 @@
+@page "/contacts"
+@rendermode InteractiveServer
+@using Microsoft.EntityFrameworkCore
+@using OrgillS2SVpnMonitor.Data
+@using OrgillS2SVpnMonitor.Models
+@using OrgillS2SVpnMonitor.Services
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject EmailAlertService EmailService
+
+<PageTitle>Alert Contacts - Orgill S2S VPN Monitor</PageTitle>
+
+<h2>Alert Contacts</h2>
+<p class="text-muted">Manage email addresses that receive VPN down/recovery alerts and container update notifications.</p>
+
+@if (!string.IsNullOrWhiteSpace(_statusMessage))
+{
+    <div class="alert @(_isError ? "alert-danger" : "alert-success")" role="alert">
+        @_statusMessage
+    </div>
+}
+
+<div class="card mb-4">
+    <div class="card-header">Add Alert Contact</div>
+    <div class="card-body">
+        <div class="row g-2 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label">Email Address</label>
+                <input class="form-control" type="email" @bind="_newEmail" placeholder="noc@orgill.com" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">Name (optional)</label>
+                <input class="form-control" type="text" @bind="_newName" placeholder="NOC Team" />
+            </div>
+            <div class="col-md-3">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="vpnDownChk" @bind="_newNotifyVpn" />
+                    <label class="form-check-label" for="vpnDownChk">VPN Down/Up Alerts</label>
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="updateChk" @bind="_newNotifyUpdate" />
+                    <label class="form-check-label" for="updateChk">Container Update Emails</label>
+                </div>
+            </div>
+            <div class="col-md-2">
+                <button class="btn btn-primary w-100" @onclick="AddContactAsync">Add</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<table class="table table-striped align-middle">
+    <thead class="table-dark">
+        <tr>
+            <th>Enabled</th>
+            <th>Email</th>
+            <th>Name</th>
+            <th>VPN Alerts</th>
+            <th>Container Updates</th>
+            <th class="text-end">Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        @if (_contacts.Count == 0)
+        {
+            <tr>
+                <td colspan="6" class="text-center text-muted py-4">No alert contacts configured yet.</td>
+            </tr>
+        }
+        else
+        {
+            @foreach (var contact in _contacts)
+            {
+                <tr>
+                    <td>
+                        <input class="form-check-input" type="checkbox" checked="@contact.IsEnabled"
+                               @onchange="e => UpdateFlagAsync(contact, c => c.IsEnabled = (bool)(e.Value ?? false))" />
+                    </td>
+                    <td>@contact.Email</td>
+                    <td>@contact.Name</td>
+                    <td>
+                        <input class="form-check-input" type="checkbox" checked="@contact.NotifyOnVpnDown"
+                               @onchange="e => UpdateFlagAsync(contact, c => c.NotifyOnVpnDown = (bool)(e.Value ?? false))" />
+                    </td>
+                    <td>
+                        <input class="form-check-input" type="checkbox" checked="@contact.NotifyOnContainerUpdate"
+                               @onchange="e => UpdateFlagAsync(contact, c => c.NotifyOnContainerUpdate = (bool)(e.Value ?? false))" />
+                    </td>
+                    <td class="text-end">
+                        <button class="btn btn-sm btn-outline-secondary me-1" @onclick="() => SendTestAsync(contact.Email)">Test</button>
+                        <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteContactAsync(contact.Id)">Remove</button>
+                    </td>
+                </tr>
+            }
+        }
+    </tbody>
+</table>
+
+@code {
+    private List<AlertContact> _contacts = [];
+    private string _newEmail = string.Empty;
+    private string _newName = string.Empty;
+    private bool _newNotifyVpn = true;
+    private bool _newNotifyUpdate = true;
+    private string? _statusMessage;
+    private bool _isError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadContactsAsync();
+    }
+
+    private async Task LoadContactsAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _contacts = await db.AlertContacts.OrderBy(c => c.Email).AsNoTracking().ToListAsync();
+    }
+
+    private async Task AddContactAsync()
+    {
+        _statusMessage = null;
+        var email = _newEmail.Trim();
+        if (string.IsNullOrWhiteSpace(email) || !email.Contains('@'))
+        {
+            _isError = true;
+            _statusMessage = "Please enter a valid email address.";
+            return;
+        }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        if (await db.AlertContacts.AnyAsync(c => c.Email.ToLower() == email.ToLower()))
+        {
+            _isError = true;
+            _statusMessage = $"Contact '{email}' already exists.";
+            return;
+        }
+
+        db.AlertContacts.Add(new AlertContact
+        {
+            Email = email,
+            Name = string.IsNullOrWhiteSpace(_newName) ? null : _newName.Trim(),
+            IsEnabled = true,
+            NotifyOnVpnDown = _newNotifyVpn,
+            NotifyOnContainerUpdate = _newNotifyUpdate
+        });
+
+        await db.SaveChangesAsync();
+        _newEmail = string.Empty;
+        _newName = string.Empty;
+        _isError = false;
+        _statusMessage = $"Added '{email}'.";
+        await LoadContactsAsync();
+    }
+
+    private async Task UpdateFlagAsync(AlertContact contact, Action<AlertContact> mutate)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var entity = await db.AlertContacts.FindAsync(contact.Id);
+        if (entity is not null)
+        {
+            mutate(entity);
+            await db.SaveChangesAsync();
+            mutate(contact);
+        }
+    }
+
+    private async Task DeleteContactAsync(int id)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var entity = await db.AlertContacts.FindAsync(id);
+        if (entity is not null)
+        {
+            db.AlertContacts.Remove(entity);
+            await db.SaveChangesAsync();
+            await LoadContactsAsync();
+        }
+    }
+
+    private async Task SendTestAsync(string email)
+    {
+        try
+        {
+            await EmailService.SendTestEmailAsync(email, CancellationToken.None);
+            _isError = false;
+            _statusMessage = $"Test email sent to {email}.";
+        }
+        catch (Exception ex)
+        {
+            _isError = true;
+            _statusMessage = $"Failed to send test email: {ex.Message}";
+        }
+    }
+}
